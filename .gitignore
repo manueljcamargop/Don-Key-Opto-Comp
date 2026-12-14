@@ -1,0 +1,6 @@
+build/
+cmake-build-*/
+third_party/
+.DS_Store
+*.user
+*.vst3/
