@@ -25,7 +25,7 @@ public:
     void paint(juce::Graphics& g) override;
 
 private:
-    float currentNeedleNorm = 0.0f; // 0.0 = left (-20), 0.72 = 0 VU, 1.0 = +3 VU
+    float currentNeedleNorm = 0.0f;
     float displayDb = 0.0f;
     MeterMode currentMode = MeterMode::GainReduction;
     bool isBypassed = false;
@@ -43,21 +43,25 @@ public:
 
 private:
     void timerCallback() override;
+    void updateUiModeVisibility();
+    void updateAutoPresetButtons();
     void drawScrew(juce::Graphics& g, float cx, float cy, float radius);
 
     LA2AAudioProcessor& audioProcessor;
     VintageLA2ALookAndFeel lookAndFeel;
 
+    // Shared header / meter
+    juce::TextButton uiModeButton { "AUTO VIEW" };
+    juce::ToggleButton bypassButton { "POWER" };
     VUMeterComponent vuMeter;
 
+    // Classic UI controls
     juce::Slider gainSlider;
     juce::Slider peakReductionSlider;
     juce::Slider hfEmphasisSlider;
     juce::Slider mixSlider;
-
     juce::ComboBox modeSelector;
     juce::ComboBox meterSelector;
-    juce::ToggleButton bypassButton { "POWER" };
 
     juce::Label gainLabel { {}, "GAIN" };
     juce::Label peakRedLabel { {}, "PEAK REDUCTION" };
@@ -66,6 +70,15 @@ private:
     juce::Label hfLabel { {}, "R37 HF" };
     juce::Label mixLabel { {}, "MIX" };
 
+    // Auto UI controls
+    juce::TextButton presetVozBtn { "VOZ\n(-10 dB GR)" };
+    juce::TextButton presetPercBtn { "PERCUSION\n(-7 dB GR)" };
+    juce::TextButton presetOtrosBtn { "OTROS\n(-5 dB GR)" };
+    juce::TextButton analyzeButton { "ANALIZAR SENAL (DAW)" };
+    juce::ToggleButton autoLevelButton { "AUTO LEVEL" };
+    juce::Label autoStatusLabel;
+    juce::Label autoReadoutLabel;
+
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> gainAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> peakRedAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> hfAttachment;
@@ -73,6 +86,9 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> meterAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> autoLevelAttachment;
+
+    bool isAutoView = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LA2AAudioProcessorEditor)
 };

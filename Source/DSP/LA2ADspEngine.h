@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AutoCalibrator.h"
 #include "SidechainFilter.h"
 #include "T4BCell.h"
 #include "TubeStage.h"
@@ -20,6 +21,10 @@ struct LA2AParams
     float hfEmphasis = 0.0f;    // 0.0 .. 100.0 (R37 trim)
     float mix = 100.0f;         // 0.0 .. 100.0 (Dry/Wet %)
     bool bypass = false;        // Power/Bypass
+
+    AutoPreset autoPreset = AutoPreset::Voz;
+    bool analyzing = false;
+    bool autoLevel = false;
 };
 
 /**
@@ -42,6 +47,7 @@ public:
         t4b.prepare(sr);
         grMeter.prepare(sr);
         outMeter.prepare(sr);
+        autoCalibrator.prepare(sr);
 
         // ~15 ms parameter smoothing
         smoothCoeff = 1.0f - std::exp(-1.0f / static_cast<float>(0.015 * sr));
@@ -58,14 +64,22 @@ public:
         t4b.reset();
         grMeter.reset();
         outMeter.reset();
+        autoCalibrator.reset();
 
         smoothedPeakRed = 0.0f;
         smoothedGain = 0.5f;
         smoothedMix = 1.0f;
+        wasAnalyzing = false;
     }
 
     void setParameters(const LA2AParams& p)
     {
+        if (p.analyzing && !wasAnalyzing)
+            autoCalibrator.startAnalysis(p.peakReduction);
+        else if (!p.analyzing && wasAnalyzing)
+            autoCalibrator.stopAnalysis();
+
+        wasAnalyzing = p.analyzing;
         params = p;
         t4b.setMode(p.limitMode ? T4BCell::Mode::Limit : T4BCell::Mode::Compress);
         const float emphNorm = std::clamp(p.hfEmphasis / 100.0f, 0.0f, 1.0f);
@@ -79,12 +93,20 @@ public:
     void processBlock(float* const* channelData, int numCh, int numSamples)
     {
         const int activeCh = std::clamp(numCh, 1, 2);
-        const float targetPeakRed = std::clamp(params.peakReduction / 100.0f, 0.0f, 1.0f);
-        const float targetGainNorm = std::clamp(params.gain / 100.0f, 0.0f, 1.0f);
         const float targetMix = std::clamp(params.mix / 100.0f, 0.0f, 1.0f);
 
         for (int i = 0; i < numSamples; ++i)
         {
+            const float activePeakRed = params.analyzing
+                                            ? autoCalibrator.getCalibratedPeakReduction()
+                                            : params.peakReduction;
+            const float activeGain = params.autoLevel
+                                         ? autoCalibrator.getAutoLevelGainKnob()
+                                         : params.gain;
+
+            const float targetPeakRed = std::clamp(activePeakRed / 100.0f, 0.0f, 1.0f);
+            const float targetGainNorm = std::clamp(activeGain / 100.0f, 0.0f, 1.0f);
+
             smoothedPeakRed += smoothCoeff * (targetPeakRed - smoothedPeakRed);
             smoothedGain += smoothCoeff * (targetGainNorm - smoothedGain);
             smoothedMix += smoothCoeff * (targetMix - smoothedMix);
@@ -102,28 +124,31 @@ public:
             // 1. Sidechain filtering (R37 HF Emphasis + subsonic HPF) & stereo-link detection
             float scDetector = 0.0f;
             float scSumSq = 0.0f;
+            float inPeak = 0.0f;
             for (int ch = 0; ch < activeCh; ++ch)
             {
-                const float filtered = scFilters[ch].processSample(channelData[ch][i]);
+                const float rawIn = channelData[ch][i];
+                inPeak = std::max(inPeak, std::abs(rawIn));
+                const float filtered = scFilters[ch].processSample(rawIn);
                 const float absVal = std::abs(filtered);
                 scDetector = std::max(scDetector, absVal);
                 scSumSq += filtered * filtered;
             }
             const float scRms = std::sqrt(scSumSq / static_cast<float>(activeCh));
-            // Blend peak & RMS for natural optical response
             const float combinedSc = 0.6f * scDetector + 0.4f * scRms;
 
             // 2. T4B Electro-Optical Gain Reduction
             const float optoGain = t4b.processSample(combinedSc, smoothedPeakRed);
-            grMeter.processSample(t4b.getGainReductionDb());
+            const float instGr = t4b.getGainReductionDb();
+            grMeter.processSample(instGr);
 
-            // 3. Makeup Gain mapped from 0..100 dial (-12 dB to +28 dB, 50 = +8 dB nominal, 30 = 0 dB)
-            // Let's make 0 -> -inf/mute? On real LA-2A, Gain at 0 is mute, 35-40 is ~unity, 100 is +40 dB.
-            // For DAW usability: 0 -> -24 dB, 50 -> +6 dB, 100 -> +30 dB.
+            // Update AutoCalibrator (analyzes DAW signal & tracks Auto Level GR)
+            autoCalibrator.processSample(inPeak, instGr, params.autoPreset, params.analyzing);
+
+            // 3. Makeup Gain mapped from 0..100 dial (-24 dB to +30 dB, ~44.44 = 0 dB)
             const float makeupDb = (smoothedGain * 54.0f) - 24.0f;
             const float makeupLinear = (smoothedGain <= 0.001f) ? 0.0f : std::pow(10.0f, makeupDb / 20.0f);
 
-            // Tube drive scales gently with makeup gain
             const float tubeDrive = 0.35f + 0.65f * smoothedGain;
 
             float outPeak = 0.0f;
@@ -158,6 +183,11 @@ public:
 
     float getInstantGainReductionDb() const noexcept { return t4b.getGainReductionDb(); }
 
+    AutoCalibrator::Status getAutoStatus() const noexcept { return autoCalibrator.getStatus(); }
+    float getAutoProgress() const noexcept { return autoCalibrator.getProgress(); }
+    float getCalibratedPeakReduction() const noexcept { return autoCalibrator.getCalibratedPeakReduction(); }
+    float getAutoLevelGainKnob() const noexcept { return autoCalibrator.getAutoLevelGainKnob(); }
+
 private:
     double sr = 44100.0;
     int numChannels = 2;
@@ -168,11 +198,13 @@ private:
     T4BCell t4b;
     VUMeterBallistics grMeter;
     VUMeterBallistics outMeter;
+    AutoCalibrator autoCalibrator;
 
     float smoothCoeff = 0.002f;
     float smoothedPeakRed = 0.0f;
     float smoothedGain = 0.5f;
     float smoothedMix = 1.0f;
+    bool wasAnalyzing = false;
 };
 
 } // namespace la2a

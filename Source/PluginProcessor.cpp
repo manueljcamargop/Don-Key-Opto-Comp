@@ -13,6 +13,9 @@ LA2AAudioProcessor::LA2AAudioProcessor()
     hfEmphasisParam = apvts.getRawParameterValue("hf_emphasis");
     mixParam = apvts.getRawParameterValue("mix");
     bypassParam = apvts.getRawParameterValue("bypass");
+    autoPresetParam = apvts.getRawParameterValue("auto_preset");
+    autoAnalyzeParam = apvts.getRawParameterValue("auto_analyze");
+    autoLevelParam = apvts.getRawParameterValue("auto_level");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout LA2AAudioProcessor::createParameterLayout()
@@ -58,6 +61,28 @@ juce::AudioProcessorValueTreeState::ParameterLayout LA2AAudioProcessor::createPa
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID { "bypass", 1 },
         "Bypass",
+        false));
+
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { "ui_mode", 1 },
+        "UI Mode",
+        juce::StringArray { "Classic", "Auto" },
+        0));
+
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { "auto_preset", 1 },
+        "Auto Preset",
+        juce::StringArray { "Voz (-10 dB)", "Percusion (-7 dB)", "Otros (-5 dB)" },
+        0));
+
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { "auto_analyze", 1 },
+        "Auto Analyze",
+        false));
+
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { "auto_level", 1 },
+        "Auto Level",
         false));
 
     return { params.begin(), params.end() };
@@ -106,6 +131,20 @@ juce::AudioProcessorParameter* LA2AAudioProcessor::getBypassParameter() const
     return apvts.getParameter("bypass");
 }
 
+void LA2AAudioProcessor::applyAutoPreset(la2a::AutoPreset preset)
+{
+    const auto cfg = la2a::getAutoPresetConfig(preset);
+
+    if (auto* p = apvts.getParameter("auto_preset"))
+        p->setValueNotifyingHost(static_cast<float>(static_cast<int>(preset)) / 2.0f);
+
+    if (auto* p = apvts.getParameter("mode"))
+        p->setValueNotifyingHost(cfg.limitMode ? 1.0f : 0.0f);
+
+    if (auto* p = apvts.getParameter("hf_emphasis"))
+        p->setValueNotifyingHost(cfg.hfEmphasis / 100.0f);
+}
+
 void LA2AAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ignoreUnused(midiMessages);
@@ -125,11 +164,20 @@ void LA2AAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
     p.mix = mixParam->load(std::memory_order_relaxed);
     p.bypass = bypassParam->load(std::memory_order_relaxed) >= 0.5f;
 
+    const int presetIdx = juce::jlimit(0, 2, static_cast<int>(std::round(autoPresetParam->load(std::memory_order_relaxed))));
+    p.autoPreset = static_cast<la2a::AutoPreset>(presetIdx);
+    p.analyzing = autoAnalyzeParam->load(std::memory_order_relaxed) >= 0.5f;
+    p.autoLevel = autoLevelParam->load(std::memory_order_relaxed) >= 0.5f;
+
     dspEngine.setParameters(p);
     dspEngine.processBlock(buffer.getArrayOfWritePointers(), totalNumOutputChannels, buffer.getNumSamples());
 
     currentGrDb.store(dspEngine.getGainReductionDb(), std::memory_order_relaxed);
     currentOutDb.store(dspEngine.getOutputLevelDb(), std::memory_order_relaxed);
+    currentAutoStatus.store(static_cast<int>(dspEngine.getAutoStatus()), std::memory_order_relaxed);
+    currentAutoProgress.store(dspEngine.getAutoProgress(), std::memory_order_relaxed);
+    currentCalibratedPeakRed.store(dspEngine.getCalibratedPeakReduction(), std::memory_order_relaxed);
+    currentAutoLevelGain.store(dspEngine.getAutoLevelGainKnob(), std::memory_order_relaxed);
 }
 
 bool LA2AAudioProcessor::hasEditor() const { return true; }

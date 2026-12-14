@@ -195,6 +195,47 @@ int main()
         std::cout << "[PASS] Dry/Wet Mix=0% test\n";
     }
 
+    // 6. Test Auto-Analyze targets (-10 dB Voz, -7 dB Percusion, -5 dB Otros) and Auto Level
+    {
+        auto runAutoTest = [](la2a::AutoPreset preset, float expectedTargetDb)
+        {
+            la2a::LA2ADspEngine engine;
+            engine.prepare(kSampleRate, 2);
+
+            const auto cfg = la2a::getAutoPresetConfig(preset);
+            la2a::LA2AParams p;
+            p.peakReduction = 20.0f;
+            p.gain = 44.5f;
+            p.limitMode = cfg.limitMode;
+            p.hfEmphasis = cfg.hfEmphasis;
+            p.autoPreset = preset;
+            p.analyzing = true;
+            p.autoLevel = true;
+            engine.setParameters(p);
+
+            // Feed 3 seconds of active audio (simulating DAW playback)
+            std::vector<float> left(4096), right(4096);
+            for (int blk = 0; blk < 36; ++blk)
+            {
+                fillSine(left, 500.0f, 0.35f);
+                right = left;
+                float* ptrs[2] = { left.data(), right.data() };
+                engine.processBlock(ptrs, 2, static_cast<int>(left.size()));
+            }
+
+            const float finalGr = engine.getInstantGainReductionDb();
+            const float autoGain = engine.getAutoLevelGainKnob();
+            assert(std::abs(finalGr - expectedTargetDb) < 1.2f);
+            assert(autoGain > 44.5f); // Auto Level compensates makeup gain above unity
+            std::cout << "[PASS] Auto-Analyze preset target=" << expectedTargetDb
+                      << " dB -> achieved=" << finalGr << " dB, AutoLevel Gain=" << autoGain << "\n";
+        };
+
+        runAutoTest(la2a::AutoPreset::Voz, 10.0f);
+        runAutoTest(la2a::AutoPreset::Percusion, 7.0f);
+        runAutoTest(la2a::AutoPreset::Otros, 5.0f);
+    }
+
     std::cout << "All LA-2A DSP tests passed!\n";
     return 0;
 }
