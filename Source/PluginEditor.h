@@ -5,20 +5,33 @@
 
 namespace donkey::palette
 {
-inline const juce::Colour kBgStudio      { 0xff0d1017 }; // bgDark (fondo principal sin botones)
-inline const juce::Colour kBgPanel       { 0xff151a24 }; // bgPanel (barra superior / paneles)
-inline const juce::Colour kSurface       { 0xff1d2432 }; // bgWidget (botones / controles)
-inline const juce::Colour kSurfaceDeep   { 0xff0d1017 }; // inset profundo
-inline const juce::Colour kHairline      { 0xff2b3548 }; // border
-inline const juce::Colour kGridLine      { 0xff1f2737 }; // gridLine
-inline const juce::Colour kZeroLine      { 0xff374357 }; // zeroDbLine
-inline const juce::Colour kSignalOrange  { 0xfff97316 }; // Naranja Señal (Don - Key EQ)
-inline const juce::Colour kAccentAmber   { 0xfffbbf24 }; // accentAmber
-inline const juce::Colour kElectricBlue  { 0xff38bdf8 }; // accentCyan
-inline const juce::Colour kAccentEmerald { 0xff34d399 }; // accentEmerald
-inline const juce::Colour kAccentRose    { 0xfffb7185 }; // accentRose
-inline const juce::Colour kPureWhite     { 0xfff1f5f9 }; // textPrimary
-inline const juce::Colour kMutedText     { 0xff94a3b8 }; // textSecondary
+// Fondos y Chasis (Classic Rack Hardware)
+inline const juce::Colour kBgCanvas         { 0xff121212 }; // --bg-canvas
+inline const juce::Colour kChassisPrimary   { 0xff3b5d7a }; // --chassis-primary (Azul Pultec Clásico)
+inline const juce::Colour kChassisAltBrand  { 0xff0858b0 }; // --chassis-alt-brand
+inline const juce::Colour kChassisDarkEdge  { 0xff1e3244 }; // --chassis-dark-edge
+inline const juce::Colour kChassisHighlight { 0xff4d7496 }; // --chassis-highlight
+inline const juce::Colour kPanelInset       { 0xff16202a }; // --panel-inset
+
+// Controles y Perillas
+inline const juce::Colour kKnobBody         { 0xff1a1a1a }; // --knob-body
+inline const juce::Colour kKnobCap          { 0xff262626 }; // --knob-cap
+inline const juce::Colour kIndicatorMain    { 0xffe8ecf0 }; // --knob-indicator-main
+inline const juce::Colour kIndicatorAccent  { 0xffe07a3f }; // --knob-indicator-accent
+inline const juce::Colour kButtonSurface    { 0xff23272e }; // --button-surface
+inline const juce::Colour kReadoutBg        { 0xff11161d }; // --readout-bg
+
+// Medición y Estados
+inline const juce::Colour kVuBgLight        { 0xfff2c572 }; // --vu-bg-light
+inline const juce::Colour kVuBgShadow       { 0xffc9963e }; // --vu-bg-shadow
+inline const juce::Colour kVuNeedle         { 0xff1c1c1c }; // --vu-needle
+inline const juce::Colour kVuDanger         { 0xffd93829 }; // --vu-danger
+inline const juce::Colour kLedPowerOn       { 0xffff4d36 }; // --led-power-on
+
+// Tipografía y Líneas
+inline const juce::Colour kTextPrimary      { 0xffe8ecf0 }; // --text-primary
+inline const juce::Colour kTextSecondary    { 0xffb0beca }; // --text-secondary
+inline const juce::Colour kBorderDivider    { 0x735c7d99 }; // --border-divider rgba(92,125,153,0.45)
 } // namespace donkey::palette
 
 class DonKeyLookAndFeel : public juce::LookAndFeel_V4
@@ -142,6 +155,8 @@ private:
     void updateUiModeVisibility();
     void updateAutoPresetButtons();
     void updateMeterButtonState(int modeIndex);
+    void drawRackScrew(juce::Graphics& g, float cx, float cy, float radius) const;
+    void drawPultecLogo(juce::Graphics& g, juce::Rectangle<float> area) const;
 
     float getUiScale() const noexcept;
     juce::Point<float> getUiOrigin(float scale) const noexcept;
