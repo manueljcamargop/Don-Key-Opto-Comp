@@ -50,6 +50,14 @@ public:
 
     void applyAutoPreset(la2a::AutoPreset preset);
 
+    int getEditorWidth() const noexcept { return editorWidth.load(std::memory_order_relaxed); }
+    int getEditorHeight() const noexcept { return editorHeight.load(std::memory_order_relaxed); }
+    void setEditorSize(int width, int height) noexcept
+    {
+        editorWidth.store(width, std::memory_order_relaxed);
+        editorHeight.store(height, std::memory_order_relaxed);
+    }
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
@@ -59,6 +67,8 @@ private:
     std::atomic<float>* peakReductionParam = nullptr;
     std::atomic<float>* gainParam = nullptr;
     std::atomic<float>* modeParam = nullptr;
+    std::atomic<float>* attackSpeedParam = nullptr;
+    std::atomic<float>* releaseSpeedParam = nullptr;
     std::atomic<float>* hfEmphasisParam = nullptr;
     std::atomic<float>* mixParam = nullptr;
     std::atomic<float>* bypassParam = nullptr;
@@ -72,6 +82,8 @@ private:
     std::atomic<float> currentAutoProgress { 0.0f };
     std::atomic<float> currentCalibratedPeakRed { 35.0f };
     std::atomic<float> currentAutoLevelGain { 44.5f };
+    std::atomic<int> editorWidth { 984 };
+    std::atomic<int> editorHeight { 432 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LA2AAudioProcessor)
 };

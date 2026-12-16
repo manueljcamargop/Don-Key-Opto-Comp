@@ -7,18 +7,27 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_subdirectory(third_party/JUCE)
 
+juce_add_binary_data(DonKeyAssets
+    SOURCES
+        assets/don-key-audio-logo.png
+        assets/fonts/Montserrat-Bold.ttf
+        assets/fonts/Inter-Regular.ttf
+        assets/fonts/Inter-SemiBold.ttf
+)
+set_target_properties(DonKeyAssets PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+
 juce_add_plugin(LA2ACompressor
-    COMPANY_NAME "AntigravityAudio"
+    COMPANY_NAME "Don-Key"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
-    PLUGIN_MANUFACTURER_CODE Agvy
+    PLUGIN_MANUFACTURER_CODE DnKy
     PLUGIN_CODE La2a
     FORMATS VST3 Standalone
-    PRODUCT_NAME "LA-2A Optical Compressor"
+    PRODUCT_NAME "Don - key Opto comp"
 )
 
 target_sources(LA2ACompressor
@@ -36,6 +45,7 @@ target_compile_definitions(LA2ACompressor
 
 target_link_libraries(LA2ACompressor
     PRIVATE
+        DonKeyAssets
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags

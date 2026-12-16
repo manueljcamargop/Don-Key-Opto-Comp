@@ -18,6 +18,8 @@ struct LA2AParams
     float peakReduction = 0.0f; // 0.0 .. 100.0
     float gain = 50.0f;         // 0.0 .. 100.0 (50.0 ~ unity/nominal)
     bool limitMode = false;     // false = Compress, true = Limit
+    T4BCell::TimingSpeed attackSpeed = T4BCell::TimingSpeed::Off;
+    T4BCell::TimingSpeed releaseSpeed = T4BCell::TimingSpeed::Off;
     float hfEmphasis = 0.0f;    // 0.0 .. 100.0 (R37 trim)
     float mix = 100.0f;         // 0.0 .. 100.0 (Dry/Wet %)
     bool bypass = false;        // Power/Bypass
@@ -82,6 +84,7 @@ public:
         wasAnalyzing = p.analyzing;
         params = p;
         t4b.setMode(p.limitMode ? T4BCell::Mode::Limit : T4BCell::Mode::Compress);
+        t4b.setTimingSpeed(p.attackSpeed, p.releaseSpeed);
         const float emphNorm = std::clamp(p.hfEmphasis / 100.0f, 0.0f, 1.0f);
         for (int ch = 0; ch < 2; ++ch)
             scFilters[ch].setEmphasis(emphNorm);

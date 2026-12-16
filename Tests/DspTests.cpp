@@ -236,6 +236,68 @@ int main()
         runAutoTest(la2a::AutoPreset::Otros, 5.0f);
     }
 
+    // 7. Test 3-position Attack and Release switches (Fast / Off / Slow)
+    {
+        auto measureAttackGr = [](la2a::T4BCell::TimingSpeed atk)
+        {
+            la2a::LA2ADspEngine engine;
+            engine.prepare(kSampleRate, 1);
+
+            la2a::LA2AParams p;
+            p.peakReduction = 80.0f;
+            p.attackSpeed = atk;
+            p.releaseSpeed = la2a::T4BCell::TimingSpeed::Off;
+            engine.setParameters(p);
+
+            // 5 ms transient burst (240 samples at 48 kHz)
+            std::vector<float> burst(240);
+            fillSine(burst, 1000.0f, 0.8f);
+            float* ptrs[1] = { burst.data() };
+            engine.processBlock(ptrs, 1, static_cast<int>(burst.size()));
+            return engine.getInstantGainReductionDb();
+        };
+
+        const float grAtkFast = measureAttackGr(la2a::T4BCell::TimingSpeed::Fast);
+        const float grAtkOff = measureAttackGr(la2a::T4BCell::TimingSpeed::Off);
+        const float grAtkSlow = measureAttackGr(la2a::T4BCell::TimingSpeed::Slow);
+
+        assert(grAtkFast > grAtkOff + 2.0f);
+        assert(grAtkOff > grAtkSlow + 1.0f);
+
+        auto measureReleaseGr = [](la2a::T4BCell::TimingSpeed rel)
+        {
+            la2a::LA2ADspEngine engine;
+            engine.prepare(kSampleRate, 1);
+
+            la2a::LA2AParams p;
+            p.peakReduction = 80.0f;
+            p.attackSpeed = la2a::T4BCell::TimingSpeed::Off;
+            p.releaseSpeed = rel;
+            engine.setParameters(p);
+
+            std::vector<float> drive(24000);
+            fillSine(drive, 1000.0f, 0.8f);
+            float* ptrs[1] = { drive.data() };
+            engine.processBlock(ptrs, 1, static_cast<int>(drive.size()));
+
+            // 120 ms silence
+            std::vector<float> silence(5760, 0.0f);
+            ptrs[0] = silence.data();
+            engine.processBlock(ptrs, 1, static_cast<int>(silence.size()));
+            return engine.getInstantGainReductionDb();
+        };
+
+        const float grRelFast = measureReleaseGr(la2a::T4BCell::TimingSpeed::Fast);
+        const float grRelOff = measureReleaseGr(la2a::T4BCell::TimingSpeed::Off);
+        const float grRelSlow = measureReleaseGr(la2a::T4BCell::TimingSpeed::Slow);
+
+        assert(grRelFast < grRelOff - 1.0f);
+        assert(grRelOff < grRelSlow - 1.0f);
+        std::cout << "[PASS] 3-way Attack (Fast=" << grAtkFast << " > Off=" << grAtkOff
+                  << " > Slow=" << grAtkSlow << " dB) & Release (Fast=" << grRelFast
+                  << " < Off=" << grRelOff << " < Slow=" << grRelSlow << " dB)\n";
+    }
+
     std::cout << "All LA-2A DSP tests passed!\n";
     return 0;
 }

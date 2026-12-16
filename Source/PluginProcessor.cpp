@@ -10,6 +10,8 @@ LA2AAudioProcessor::LA2AAudioProcessor()
     peakReductionParam = apvts.getRawParameterValue("peak_reduction");
     gainParam = apvts.getRawParameterValue("gain");
     modeParam = apvts.getRawParameterValue("mode");
+    attackSpeedParam = apvts.getRawParameterValue("attack_speed");
+    releaseSpeedParam = apvts.getRawParameterValue("release_speed");
     hfEmphasisParam = apvts.getRawParameterValue("hf_emphasis");
     mixParam = apvts.getRawParameterValue("mix");
     bypassParam = apvts.getRawParameterValue("bypass");
@@ -41,9 +43,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout LA2AAudioProcessor::createPa
         0));
 
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { "attack_speed", 1 },
+        "Attack",
+        juce::StringArray { "Fast", "Off", "Slow" },
+        1));
+
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { "release_speed", 1 },
+        "Release",
+        juce::StringArray { "Fast", "Off", "Slow" },
+        1));
+
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { "meter_mode", 1 },
         "Meter",
-        juce::StringArray { "GR", "+4 dB", "+10 dB" },
+        juce::StringArray { "GR", "Level" },
         0));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -160,6 +174,10 @@ void LA2AAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
     p.peakReduction = peakReductionParam->load(std::memory_order_relaxed);
     p.gain = gainParam->load(std::memory_order_relaxed);
     p.limitMode = modeParam->load(std::memory_order_relaxed) >= 0.5f;
+    const int atkIdx = juce::jlimit(0, 2, static_cast<int>(std::round(attackSpeedParam->load(std::memory_order_relaxed))));
+    const int relIdx = juce::jlimit(0, 2, static_cast<int>(std::round(releaseSpeedParam->load(std::memory_order_relaxed))));
+    p.attackSpeed = static_cast<la2a::T4BCell::TimingSpeed>(atkIdx);
+    p.releaseSpeed = static_cast<la2a::T4BCell::TimingSpeed>(relIdx);
     p.hfEmphasis = hfEmphasisParam->load(std::memory_order_relaxed);
     p.mix = mixParam->load(std::memory_order_relaxed);
     p.bypass = bypassParam->load(std::memory_order_relaxed) >= 0.5f;
@@ -190,6 +208,8 @@ juce::AudioProcessorEditor* LA2AAudioProcessor::createEditor()
 void LA2AAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
+    state.setProperty("uiWidth", editorWidth.load(std::memory_order_relaxed), nullptr);
+    state.setProperty("uiHeight", editorHeight.load(std::memory_order_relaxed), nullptr);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     copyXmlToBinary(*xml, destData);
 }
@@ -198,7 +218,14 @@ void LA2AAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
     if (xmlState != nullptr && xmlState->hasTagName(apvts.state.getType()))
-        apvts.replaceState(juce::ValueTree::fromXml(*xmlState));
+    {
+        auto tree = juce::ValueTree::fromXml(*xmlState);
+        if (tree.hasProperty("uiWidth"))
+            editorWidth.store(juce::jlimit(574, 1968, static_cast<int>(tree.getProperty("uiWidth"))), std::memory_order_relaxed);
+        if (tree.hasProperty("uiHeight"))
+            editorHeight.store(juce::jlimit(252, 864, static_cast<int>(tree.getProperty("uiHeight"))), std::memory_order_relaxed);
+        apvts.replaceState(tree);
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

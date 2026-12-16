@@ -22,6 +22,13 @@ public:
         Limit = 1     // ~10:1+ limiting ratio
     };
 
+    enum class TimingSpeed
+    {
+        Fast = 0,
+        Off = 1,  // Stock classic T4B optical timing
+        Slow = 2
+    };
+
     void prepare(double sampleRate)
     {
         sr = std::max(1.0, sampleRate);
@@ -39,6 +46,16 @@ public:
     void setMode(Mode newMode)
     {
         mode = newMode;
+    }
+
+    void setTimingSpeed(TimingSpeed newAttackSpeed, TimingSpeed newReleaseSpeed)
+    {
+        if (attackSpeed == newAttackSpeed && releaseSpeed == newReleaseSpeed)
+            return;
+
+        attackSpeed = newAttackSpeed;
+        releaseSpeed = newReleaseSpeed;
+        updateCoefficients();
     }
 
     /**
@@ -104,15 +121,39 @@ public:
 private:
     void updateCoefficients()
     {
+        double attackSec = 0.010;
+        if (attackSpeed == TimingSpeed::Fast)
+            attackSec = 0.0015;
+        else if (attackSpeed == TimingSpeed::Slow)
+            attackSec = 0.035;
+
+        double fastRelSec = 0.060;
+        double chargeSec = 0.180;
+        double decaySec = 1.800;
+        if (releaseSpeed == TimingSpeed::Fast)
+        {
+            fastRelSec = 0.025;
+            chargeSec = 0.080;
+            decaySec = 0.450;
+        }
+        else if (releaseSpeed == TimingSpeed::Slow)
+        {
+            fastRelSec = 0.140;
+            chargeSec = 0.300;
+            decaySec = 3.500;
+        }
+
         // 1 - exp(-1 / (tau * sr))
-        attackCoeff = 1.0f - std::exp(-1.0f / static_cast<float>(0.010 * sr));       // 10 ms attack
-        fastReleaseCoeff = 1.0f - std::exp(-1.0f / static_cast<float>(0.060 * sr));  // 60 ms fast release
-        memoryChargeCoeff = 1.0f - std::exp(-1.0f / static_cast<float>(0.180 * sr)); // 180 ms memory charge
-        memoryDecayCoeff = 1.0f - std::exp(-1.0f / static_cast<float>(1.800 * sr));  // 1.8 s slow release tail
+        attackCoeff = 1.0f - std::exp(-1.0f / static_cast<float>(attackSec * sr));
+        fastReleaseCoeff = 1.0f - std::exp(-1.0f / static_cast<float>(fastRelSec * sr));
+        memoryChargeCoeff = 1.0f - std::exp(-1.0f / static_cast<float>(chargeSec * sr));
+        memoryDecayCoeff = 1.0f - std::exp(-1.0f / static_cast<float>(decaySec * sr));
     }
 
     double sr = 44100.0;
     Mode mode = Mode::Compress;
+    TimingSpeed attackSpeed = TimingSpeed::Off;
+    TimingSpeed releaseSpeed = TimingSpeed::Off;
 
     float attackCoeff = 0.01f;
     float fastReleaseCoeff = 0.001f;
