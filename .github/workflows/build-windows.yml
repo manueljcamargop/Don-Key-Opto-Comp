@@ -1,0 +1,61 @@
+name: Build Windows x64 VST3
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch JUCE
+        run: git clone --depth 1 --branch 8.0.6 https://github.com/juce-framework/JUCE.git third_party/JUCE
+
+      - name: Configure CMake (Windows x64)
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_POLICY_DEFAULT_CMP0091=NEW
+          -DCMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded$<$<CONFIG:Debug>:Debug>"
+
+      - name: Build VST3, Standalone & Tests
+        run: cmake --build build --config Release --parallel
+
+      - name: Run DSP Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Upload Windows VST3 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Don-Key-Opto-Comp-Windows-x64-VST3
+          path: build/LA2ACompressor_artefacts/Release/VST3/
+          if-no-files-found: error
+
+      - name: Upload Windows Standalone EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Don-Key-Opto-Comp-Windows-Standalone-EXE
+          path: build/LA2ACompressor_artefacts/Release/Standalone/
+          if-no-files-found: error
+
+      - name: Instalador .exe (Inno Setup)
+        shell: bash
+        run: |
+          VERSION=$(sed -nE 's/^project\(LA2ACompressor VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          if [ ! -f "$ISCC" ]; then choco install innosetup -y --no-progress; fi
+          "$ISCC" //Q "//DAppVersion=$VERSION" \
+            "//DSourceDir=$GITHUB_WORKSPACE\\build\\LA2ACompressor_artefacts\\Release\\VST3" \
+            "//DOutputDir=$GITHUB_WORKSPACE\\dist" \
+            installer/OptoComp.iss
+
+      - name: Upload Installer EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Don-Key-Opto-Comp-Windows-x64-Instalador
+          path: dist/*.exe
+          if-no-files-found: error
