@@ -1,0 +1,78 @@
+name: Build Linux x64 VST3
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch JUCE
+        run: git clone --depth 1 --branch 8.0.6 https://github.com/juce-framework/JUCE.git third_party/JUCE
+
+      - name: Install Linux JUCE dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config libasound2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxi-dev \
+            libgl1-mesa-dev libxcomposite-dev libcurl4-openssl-dev
+
+      - name: Configure CMake (Linux x64)
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3 & Tests
+        run: cmake --build build --parallel
+
+      - name: Run DSP Tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package Linux VST3 tar.gz & SHA-256
+        run: |
+          VERSION=$(sed -nE 's/^project\(LA2ACompressor VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          mkdir -p dist
+          TAR_NAME="Don-Key-Opto-Comp-${VERSION}-Linux-x64-VST3.tar.gz"
+          tar -czf "dist/${TAR_NAME}" -C "build/LA2ACompressor_artefacts/Release/VST3" "Don - key Opto comp.vst3"
+          (cd dist && sha256sum "${TAR_NAME}" > "${TAR_NAME}.sha256")
+          ls -lh dist/
+
+      - name: Upload Linux Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Don-Key-Opto-Comp-Linux-Release
+          path: dist/
+          if-no-files-found: error
+
+  release-linux:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-linux
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Linux Release files
+        uses: actions/download-artifact@v4
+        with:
+          name: Don-Key-Opto-Comp-Linux-Release
+          path: release-files
+
+      - name: Publish Linux assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-files/* --repo "${GITHUB_REPOSITORY}" --clobber
+          else
+            gh release create "$TAG" release-files/* \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "Don-Key Opto Comp ${TAG}" \
+              --generate-notes
+          fi
